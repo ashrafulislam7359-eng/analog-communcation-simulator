@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Analog Communication Simulator — ETE 30</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+
+<div class="hdr">
+  <div class="hdr-left">
+    <div class="hdr-logo">📡</div>
+    <div>
+      <h1>ANALOG COMMUNICATION SIMULATOR
+        <span>AM · FM · PM Modulation &amp; Demodulation</span>
+      </h1>
+    </div>
+  </div>
+  <div class="badges">
+    <span class="badge b-am">AM</span>
+    <span class="badge b-fm">FM</span>
+    <span class="badge b-pm">PM</span>
+  </div>
+  <div class="hdr-right">ETE Sessional<br>Signal Simulator</div>
+</div>
+
+<div class="layout">
+
+  <div class="sidebar">
+    <div class="panel">
+      <div class="panel-title">Signal Parameters</div>
+
+      <div class="param-section">
+        <span class="sec-label sl-msg">MESSAGE</span>
+        <div class="param">
+          <label>Frequency fm (Hz)</label>
+          <input type="number" id="fm" value="1000" min="1" step="1" class="num-input">
+        </div>
+        <div class="param">
+          <label>Amplitude Am (V)</label>
+          <input type="number" id="Am" value="1" min="0.01" step="0.1" class="num-input">
+        </div>
+      </div>
+
+      <div class="param-section">
+        <span class="sec-label sl-car">CARRIER</span>
+        <div class="param">
+          <label>Frequency fc (Hz)</label>
+          <input type="number" id="fc" value="10000" min="1" step="1" class="num-input">
+        </div>
+        <div class="param">
+          <label>Amplitude Ac (V)</label>
+          <input type="number" id="Ac" value="1" min="0.01" step="0.1" class="num-input">
+        </div>
+      </div>
+
+      <div class="param-section">
+        <span class="sec-label sl-mod">MODULATION</span>
+        <div class="param">
+          <label>AM Index μ</label>
+          <input type="number" id="ka" value="0.5" min="0" step="0.05" class="num-input">
+        </div>
+        <div class="param">
+          <label>FM Deviation Δf (Hz)</label>
+          <input type="number" id="df" value="2000" min="1" step="100" class="num-input">
+        </div>
+        <div class="param">
+          <label>PM Deviation kp (rad)</label>
+          <input type="number" id="kp" value="1.5" min="0" step="0.1" class="num-input">
+        </div>
+      </div>
+
+      <div class="param-section">
+        <span class="sec-label sl-sim">SIMULATION</span>
+        <div class="param">
+          <label>Noise Power σ² (0 = off)</label>
+          <input type="number" id="noise" value="0.05" min="0" step="0.01" class="num-input">
+        </div>
+        <div class="param">
+          <label>Duration T (s) <span class="auto-tag">blank = auto (3/fm)</span></label>
+          <input type="number" id="tstop" placeholder="auto" min="0.001" step="0.001" class="num-input">
+        </div>
+        <div class="param">
+          <label>Sampling Freq fs (Hz) <span style="color:#00ff88;font-size:8px;">blank = auto (40×fc, N≤8000)</span></label>
+          <input type="number" id="fs_manual" placeholder="auto" min="1000" step="1000" class="num-input">
+        </div>
+      </div>
+
+      <button class="btn-run" onclick="runSim()">▶  RUN SIMULATION</button>
+      <button class="btn-reset" onclick="resetParams()">↺  Reset Defaults</button>
+
+      <div class="status" id="status">⚡ Press RUN SIMULATION</div>
+    </div>
+  </div>
+
+  <div class="right">
+
+    <div class="section-box">
+      <div class="panel-title">Base Signals</div>
+      <div class="grid3">
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:var(--col-msg)">Message m(t)</span><span class="peq">Am·cos(2π·fm·t)</span></div>
+          <canvas id="c_msg"></canvas>
+        </div>
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:var(--col-car)">Carrier c(t)</span><span class="peq">Ac·cos(2π·fc·t)</span></div>
+          <canvas id="c_car"></canvas>
+        </div>
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:#7dd4f0">AM / FM / PM Overlay</span><span class="peq">comparison</span></div>
+          <canvas id="c_over"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-box">
+      <div class="panel-title">Modulated Signals</div>
+      <div class="grid3">
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:var(--col-am)">AM — Clean</span><span class="peq">Ac[1+μ·m̂]cos(ωct)</span></div>
+          <canvas id="c_am"></canvas>
+        </div>
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:#ff8866">AM + Noise</span><span class="peq">AM + AWGN</span></div>
+          <canvas id="c_amn"></canvas>
+        </div>
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:var(--col-fft)">AM Spectrum</span><span class="peq">DFT near fc</span></div>
+          <canvas id="c_fft_am"></canvas>
+        </div>
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:var(--col-fm)">FM — Clean</span><span class="peq">Ac·cos(ωct+2πkf∫m·dt)</span></div>
+          <canvas id="c_fm"></canvas>
+        </div>
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:#55ee99">FM + Noise</span><span class="peq">FM + AWGN</span></div>
+          <canvas id="c_fmn"></canvas>
+        </div>
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:var(--col-fm)">FM Spectrum</span><span class="peq">DFT near fc</span></div>
+          <canvas id="c_fft_fm"></canvas>
+        </div>
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:var(--col-pm)">PM — Clean</span><span class="peq">Ac·cos(ωct+kp·m(t))</span></div>
+          <canvas id="c_pm"></canvas>
+        </div>
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:#bb88ff">PM + Noise</span><span class="peq">PM + AWGN</span></div>
+          <canvas id="c_pmn"></canvas>
+        </div>
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:var(--col-pm)">PM Spectrum</span><span class="peq">DFT near fc</span></div>
+          <canvas id="c_fft_pm"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-box">
+      <div class="panel-title">Demodulated Signals — Recovered m(t)</div>
+      <div class="grid3">
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:var(--col-msg)">AM Demodulated</span><span class="peq">Envelope detector</span></div>
+          <canvas id="c_demod_am"></canvas>
+        </div>
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:var(--col-fm)">FM Demodulated</span><span class="peq">Frequency discriminator</span></div>
+          <canvas id="c_demod_fm"></canvas>
+        </div>
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:var(--col-pm)">PM Demodulated</span><span class="peq">Coherent detection</span></div>
+          <canvas id="c_demod_pm"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-box">
+      <div class="panel-title">Performance — SNR &amp; BER</div>
+      <div class="grid3">
+        <div class="plot-card span2">
+          <div class="plot-head"><span class="ptitle" style="color:var(--col-fft)">Output SNR — AM / FM / PM</span><span class="peq">Post-detection (dB)</span></div>
+          <canvas id="c_snr" class="tall"></canvas>
+        </div>
+        <div class="plot-card">
+          <div class="plot-head"><span class="ptitle" style="color:var(--red)">BER vs SNR</span><span class="peq">Theoretical curves</span></div>
+          <canvas id="c_ber" class="tall"></canvas>
+        </div>
+      </div>
+
+      <div class="metrics">
+        <div class="metric"><div class="m-label">AM Index μ</div><div class="m-val" id="r_mu" style="color:var(--col-am)">—</div><div class="m-sub" id="r_bwam">BW: —</div></div>
+        <div class="metric"><div class="m-label">FM Index β</div><div class="m-val" id="r_bfm" style="color:var(--col-fm)">—</div><div class="m-sub" id="r_bwfm">BW: —</div></div>
+        <div class="metric"><div class="m-label">PM Index βp</div><div class="m-val" id="r_bpm" style="color:var(--col-pm)">—</div><div class="m-sub" id="r_bwpm">BW: —</div></div>
+        <div class="metric"><div class="m-label">Message fm</div><div class="m-val" id="r_fm" style="color:var(--col-msg)">—</div><div class="m-sub" id="r_am">Am: —</div></div>
+        <div class="metric"><div class="m-label">Carrier fc</div><div class="m-val" id="r_fc" style="color:var(--col-car)">—</div><div class="m-sub" id="r_ac">Ac: —</div></div>
+        <div class="metric"><div class="m-label">Noise σ</div><div class="m-val" id="r_sigma" style="color:var(--text)">—</div><div class="m-sub" id="r_dur">T: —</div></div>
+      </div>
+
+      <div class="snr-row">
+        <div class="metric"><div class="m-label">AM Output SNR</div><div class="m-val" id="r_snr_am" style="color:var(--col-am)">—</div><div class="m-sub">dB</div></div>
+        <div class="metric"><div class="m-label">FM Output SNR</div><div class="m-val" id="r_snr_fm" style="color:var(--col-fm)">—</div><div class="m-sub">dB</div></div>
+        <div class="metric"><div class="m-label">PM Output SNR</div><div class="m-val" id="r_snr_pm" style="color:var(--col-pm)">—</div><div class="m-sub">dB</div></div>
+        <div class="metric"><div class="m-label">Theoretical BER</div><div class="m-val" id="r_ber" style="color:var(--red)">—</div><div class="m-sub" id="r_ber_note">at AM SNR</div></div>
+      </div>
+
+      <div class="overmod" id="overmod">⚠ Over-modulation! μ &gt; 1 — AM signal will distort.</div>
+    </div>
+
+  </div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
